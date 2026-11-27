@@ -93,7 +93,9 @@ class TerrainEngine(
                 TerrainShape.RANDOM -> 0.58
             }
 
-            val surfY = (hNormalized * height).roundToInt().coerceIn(190, height - 95)
+            val minSurfY = (height * 0.25f).roundToInt()
+            val maxSurfY = (height * 0.86f).roundToInt().coerceAtLeast(minSurfY + 1)
+            val surfY = (hNormalized * height).roundToInt().coerceIn(minSurfY, maxSurfY)
             initialSurfaceY[x] = surfY
 
             for (y in 0 until height) {
@@ -120,7 +122,9 @@ class TerrainEngine(
     /** Flattens a small landing pad so tanks spawn cleanly on level ground. */
     fun flattenPad(centerX: Int, halfWidth: Int = 20) {
         val cx = centerX.coerceIn(halfWidth, width - halfWidth - 1)
-        val targetY = getSurfaceY(cx).coerceIn(170, height - 70)
+        val minPadY = (height * 0.22f).roundToInt()
+        val maxPadY = (height * 0.88f).roundToInt().coerceAtLeast(minPadY + 1)
+        val targetY = getSurfaceY(cx).coerceIn(minPadY, maxPadY)
         for (x in (cx - halfWidth)..(cx + halfWidth)) {
             for (y in 0 until height) {
                 val idx = y * width + x
