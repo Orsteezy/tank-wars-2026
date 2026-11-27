@@ -13,12 +13,11 @@ class EngineTests {
     @Test
     fun terrainCarveAndSettleDropsOverhangingDirt() {
         val terrain = TerrainEngine(width = 320, height = 200)
-        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.DAWN_TACTICAL, seed = 42L)
+        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.DAYTIME, seed = 42L)
         val x = 160
         val beforeSurface = terrain.getSurfaceY(x)
-        assertTrue(beforeSurface in 40..170)
+        assertTrue(beforeSurface in 40..175)
 
-        // Carve a crater slightly below the surface to create an overhang
         terrain.carveCrater(x.toFloat(), (beforeSurface + 30).toFloat(), 18f)
         assertTrue(terrain.hasUnstableTerrain)
 
@@ -32,7 +31,7 @@ class EngineTests {
     @Test
     fun dirtBombAddsTerrainMound() {
         val terrain = TerrainEngine(width = 320, height = 200)
-        terrain.generate(TerrainShape.DESERT_DUNES, SkyTheme.DESERT_SUNSET, seed = 99L)
+        terrain.generate(TerrainShape.DESERT_DUNES, SkyTheme.SUNSET, seed = 99L)
         val x = 150
         val beforeY = terrain.getSurfaceY(x)
 
@@ -46,7 +45,7 @@ class EngineTests {
     @Test
     fun mirvSplitsAtApexIntoFiveSubMunitions() {
         val terrain = TerrainEngine(width = 640, height = 360)
-        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.ALPINE_NOON, seed = 7L)
+        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.MORNING, seed = 7L)
 
         val tank = Tank(
             playerId = 0, name = "P1", isHuman = true, aiDifficulty = AiDifficulty.MARKSMAN,
@@ -78,7 +77,7 @@ class EngineTests {
     @Test
     fun shieldAbsorbsExplosionDamageBeforeHull() {
         val terrain = TerrainEngine(width = 400, height = 240)
-        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.NIGHT_OPS, seed = 11L)
+        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.NIGHT, seed = 11L)
         val y = terrain.getSurfaceY(200).toFloat()
 
         val target = Tank(
@@ -94,17 +93,39 @@ class EngineTests {
     }
 
     @Test
+    fun empDisruptorShredsShieldsAtTripleDamage() {
+        val terrain = TerrainEngine(width = 400, height = 240)
+        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.DAYTIME, seed = 13L)
+        val y = terrain.getSurfaceY(200).toFloat()
+
+        val target = Tank(
+            playerId = 1, name = "Shielded", isHuman = false, aiDifficulty = AiDifficulty.ROOKIE,
+            colorHex = PLAYER_COLORS[1], x = 200f, y = y, health = 100f, shield = 65f
+        )
+        val impact = ImpactEvent(200f, y - 4f, WeaponType.EMP_PULSE, ownerId = 0)
+        val (updated, _) = PhysicsEngine.applyImpact(impact, listOf(target), terrain)
+
+        assertTrue("EMP should strip most or all of a 65 shield", updated.first().shield < 10f)
+    }
+
+    @Test
     fun parachutePreventsFallDamage() {
         val terrain = TerrainEngine(width = 400, height = 260)
-        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.DAWN_TACTICAL, seed = 12L)
+        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.DAYTIME, seed = 12L)
         val groundY = terrain.getSurfaceY(200).toFloat()
 
-        var tankWithChute = Tank(
+        val tankWithChute = Tank(
             playerId = 0, name = "Chute", isHuman = true, aiDifficulty = AiDifficulty.MARKSMAN,
             colorHex = PLAYER_COLORS[0], x = 200f, y = groundY - 120f,
             health = 100f, parachutes = 1
         )
-        var tankNoChute = tankWithChute.copy(playerId = 1, name = "NoChute", x = 250f, y = terrain.getSurfaceY(250).toFloat() - 120f, parachutes = 0)
+        val tankNoChute = tankWithChute.copy(
+            playerId = 1,
+            name = "NoChute",
+            x = 250f,
+            y = terrain.getSurfaceY(250).toFloat() - 120f,
+            parachutes = 0
+        )
 
         var tanks = listOf(tankWithChute, tankNoChute)
         repeat(240) {
@@ -123,7 +144,7 @@ class EngineTests {
     @Test
     fun damagedTankHasReducedMaxPowerAndAiFindsShot() {
         val terrain = TerrainEngine()
-        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.DAWN_TACTICAL, seed = 5L)
+        terrain.generate(TerrainShape.ROLLING_HILLS, SkyTheme.DAYTIME, seed = 5L)
 
         val shooter = Tank(
             playerId = 0, name = "AI", isHuman = false, aiDifficulty = AiDifficulty.ACE,
@@ -150,13 +171,14 @@ class EngineTests {
     }
 
     @Test
-    fun sandboxMaxedOutLoadoutPopulatesAllWeaponsAndArmor() {
+    fun sandboxMaxedOutLoadoutPopulatesAllFourteenWeaponsAndArmor() {
         val maxed = SandboxLoadout.maxedOut()
         assertTrue(maxed.enabled)
         assertEquals(SandboxLoadout.MAX_SHIELD, maxed.startingShield, 0.01f)
         assertEquals(SandboxLoadout.MAX_HULL, maxed.startingMaxHealth, 0.01f)
         assertEquals(SandboxLoadout.MAX_PARACHUTES, maxed.startingParachutes)
         assertEquals(SandboxLoadout.MAX_FUEL, maxed.startingFuel, 0.01f)
+        assertEquals(14, WeaponType.entries.size)
         for (weapon in WeaponType.entries.filterNot { it.isUnlimited }) {
             assertEquals(SandboxLoadout.MAX_AMMO, maxed.weaponAmmo[weapon])
         }

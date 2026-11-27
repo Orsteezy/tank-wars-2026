@@ -163,7 +163,7 @@ fun MainMenuScreen(
                 border = BorderStroke(1.dp, Color(0x6638BDF8))
             ) {
                 Text(
-                    text = "CLASSIC 1986 RULES • REIMAGINED FOR 2026",
+                    text = "CLASSIC 1986 RULES • MODERN TACTICAL EDITION",
                     color = TacticalColors.AccentCyan,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -181,7 +181,7 @@ fun MainMenuScreen(
                 color = TacticalColors.TextPrimary
             )
             Text(
-                text = "2026",
+                text = "FOREVER",
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Black,
                 fontFamily = FontFamily.Monospace,

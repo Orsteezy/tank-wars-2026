@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                         onOpenWeaponSheet = vm::setWeaponSheetVisible,
                         onSelectWeapon = vm::selectWeapon,
                         onOpenSandbox = { vm.setSandboxDialogVisible(true) },
+                        onSetFastForward = vm::setFastForward,
                         onToggleSound = vm::toggleSound,
                         onExitToMenu = vm::returnToMainMenu
                     )

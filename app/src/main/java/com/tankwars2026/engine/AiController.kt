@@ -202,8 +202,13 @@ object AiController {
         // Buy weapons with remaining budget
         val priorities = listOf(
             WeaponType.BABY_NUKE,
+            WeaponType.METEOR_SHOWER,
             WeaponType.MIRV,
             WeaponType.RAILGUN,
+            WeaponType.BUNKER_BUSTER,
+            WeaponType.EMP_PULSE,
+            WeaponType.PLASMA_SKIPPER,
+            WeaponType.CRYO_SHELL,
             WeaponType.HEAVY_MISSILE,
             WeaponType.NAPALM,
             WeaponType.ROLLER

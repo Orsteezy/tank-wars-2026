@@ -1,7 +1,7 @@
 package com.tankwars2026.model
 
 /**
- * Core logical battlefield dimensions (16:9) mapped cleanly onto any landscape screen.
+ * Core logical battlefield dimensions mapped onto the unobstructed battlefield viewport.
  */
 object WorldConfig {
     const val WIDTH = 1280
@@ -107,6 +107,57 @@ enum class WeaponType(
         speedScale = 1.65f,
         accentColorHex = 0xFF06B6D4
     ),
+    // --- 5 New Creative & Balanced Weapons ---
+    PLASMA_SKIPPER(
+        displayName = "Plasma Skipper",
+        shortName = "SKIP",
+        description = "Skips off terrain up to 2 times like a stone to bank into valleys.",
+        price = 550,
+        packSize = 3,
+        blastRadius = 44f,
+        maxDamage = 48f,
+        accentColorHex = 0xFFEC4899
+    ),
+    EMP_PULSE(
+        displayName = "EMP Disruptor",
+        shortName = "EMP",
+        description = "Wide electromagnetic blast that shreds Energy Shields (3x shield dmg).",
+        price = 600,
+        packSize = 2,
+        blastRadius = 74f,
+        maxDamage = 24f,
+        accentColorHex = 0xFF22D3EE
+    ),
+    CRYO_SHELL(
+        displayName = "Frost Mortar",
+        shortName = "CRYO",
+        description = "Cryogenic shell that blasts targets and freezes a crust of ice over craters.",
+        price = 500,
+        packSize = 3,
+        blastRadius = 52f,
+        maxDamage = 42f,
+        accentColorHex = 0xFF93C5FD
+    ),
+    BUNKER_BUSTER(
+        displayName = "Bunker Buster",
+        shortName = "BUSTER",
+        description = "Punches a deep vertical shaft into hills before detonating underground.",
+        price = 700,
+        packSize = 2,
+        blastRadius = 58f,
+        maxDamage = 62f,
+        accentColorHex = 0xFFF43F5E
+    ),
+    METEOR_SHOWER(
+        displayName = "Meteor Beacon",
+        shortName = "METEOR",
+        description = "Marks impact zone and calls down 4 orbital meteors from the sky.",
+        price = 950,
+        packSize = 2,
+        blastRadius = 36f,
+        maxDamage = 34f,
+        accentColorHex = 0xFFFB7185
+    ),
     BABY_NUKE(
         displayName = "Tactical Nuke",
         shortName = "NUKE",
@@ -139,7 +190,7 @@ enum class DefenseItem(
     ),
     REPAIR_KIT(
         displayName = "Nano Repair",
-        description = "Restores +35 hull integrity and max firing power next round.",
+        description = "Upgrades +15 max hull integrity and restores full armor.",
         price = 450,
         accentColorHex = 0xFF4ADE80
     ),
@@ -166,6 +217,14 @@ enum class TerrainShape(val label: String) {
     DESERT_DUNES("Desert Dunes")
 }
 
+enum class TimeOfDayOption(val label: String) {
+    RANDOM("Random"),
+    DAYTIME("Daytime"),
+    MORNING("Morning"),
+    SUNSET("Sunset"),
+    NIGHT("Night")
+}
+
 enum class SkyTheme(
     val label: String,
     val skyTop: Long,
@@ -179,35 +238,35 @@ enum class SkyTheme(
     val bedrockArgb: Int,
     val isNight: Boolean = false
 ) {
-    DAWN_TACTICAL(
-        label = "Dawn Tactical",
-        skyTop = 0xFF0B132B,
-        skyMid = 0xFF1C2541,
-        skyHorizon = 0xFF5C4D7D,
-        mountainFar = 0xFF1E293B,
-        mountainNear = 0xFF131B2E,
-        topCrustArgb = 0xFF4B7F52.toInt(),
-        subSoilArgb = 0xFF5C4B3B.toInt(),
-        rockLayerArgb = 0xFF3E3A3F.toInt(),
-        bedrockArgb = 0xFF23262E.toInt()
+    DAYTIME(
+        label = "Daytime",
+        skyTop = 0xFF1D6FA5,
+        skyMid = 0xFF4CA1D8,
+        skyHorizon = 0xFFA7D8F0,
+        mountainFar = 0xFF537B9C,
+        mountainNear = 0xFF375975,
+        topCrustArgb = 0xFF4D9453.toInt(),
+        subSoilArgb = 0xFF7B5B3E.toInt(),
+        rockLayerArgb = 0xFF57535A.toInt(),
+        bedrockArgb = 0xFF2E323D.toInt()
     ),
-    ALPINE_NOON(
-        label = "Alpine Ops",
-        skyTop = 0xFF0F2942,
-        skyMid = 0xFF25638A,
-        skyHorizon = 0xFF7CB4D6,
-        mountainFar = 0xFF334E68,
-        mountainNear = 0xFF1F3347,
-        topCrustArgb = 0xFFD9E6F2.toInt(),
-        subSoilArgb = 0xFF64748B.toInt(),
-        rockLayerArgb = 0xFF475569.toInt(),
-        bedrockArgb = 0xFF1E293B.toInt()
+    MORNING(
+        label = "Morning",
+        skyTop = 0xFF1B3B6F,
+        skyMid = 0xFF4A6FA5,
+        skyHorizon = 0xFFE8A87C,
+        mountainFar = 0xFF3B4D6B,
+        mountainNear = 0xFF26334A,
+        topCrustArgb = 0xFF588B5D.toInt(),
+        subSoilArgb = 0xFF6B5340.toInt(),
+        rockLayerArgb = 0xFF47434A.toInt(),
+        bedrockArgb = 0xFF252831.toInt()
     ),
-    DESERT_SUNSET(
-        label = "Desert Dusk",
+    SUNSET(
+        label = "Sunset",
         skyTop = 0xFF1B1026,
-        skyMid = 0xFF6B2D3E,
-        skyHorizon = 0xFFD97742,
+        skyMid = 0xFF7C3242,
+        skyHorizon = 0xFFEA8449,
         mountainFar = 0xFF4A2530,
         mountainNear = 0xFF301A22,
         topCrustArgb = 0xFFC88A4B.toInt(),
@@ -215,8 +274,8 @@ enum class SkyTheme(
         rockLayerArgb = 0xFF6D3B28.toInt(),
         bedrockArgb = 0xFF3A201A.toInt()
     ),
-    NIGHT_OPS(
-        label = "Night Ops",
+    NIGHT(
+        label = "Night",
         skyTop = 0xFF04070F,
         skyMid = 0xFF0B1426,
         skyHorizon = 0xFF172A46,
@@ -228,6 +287,34 @@ enum class SkyTheme(
         bedrockArgb = 0xFF111822.toInt(),
         isNight = true
     )
+}
+
+enum class WeatherOption(val label: String) {
+    RANDOM("Random"),
+    CLEAR("Clear"),
+    CLOUDY("Cloudy"),
+    RAIN("Rain"),
+    SNOW("Snow"),
+    HAIL("Hail"),
+    FOG("Fog"),
+    SANDSTORM("Sandstorm"),
+    THUNDERSTORM("Storm")
+}
+
+enum class WeatherType(
+    val label: String,
+    val windMultiplier: Float = 1.0f,
+    val cloudCount: Int = 6,
+    val cloudAlphaBoost: Float = 0f
+) {
+    CLEAR("Clear", windMultiplier = 1.0f, cloudCount = 4),
+    CLOUDY("Cloudy", windMultiplier = 1.05f, cloudCount = 10, cloudAlphaBoost = 0.14f),
+    RAIN("Rain", windMultiplier = 1.15f, cloudCount = 10, cloudAlphaBoost = 0.16f),
+    SNOW("Snow", windMultiplier = 0.90f, cloudCount = 9, cloudAlphaBoost = 0.15f),
+    HAIL("Hail", windMultiplier = 1.25f, cloudCount = 10, cloudAlphaBoost = 0.18f),
+    FOG("Fog", windMultiplier = 0.70f, cloudCount = 7, cloudAlphaBoost = 0.12f),
+    SANDSTORM("Sandstorm", windMultiplier = 1.35f, cloudCount = 6, cloudAlphaBoost = 0.08f),
+    THUNDERSTORM("Storm", windMultiplier = 1.30f, cloudCount = 12, cloudAlphaBoost = 0.20f)
 }
 
 enum class WindMode(val label: String) {
@@ -305,6 +392,10 @@ data class MatchSettings(
     ),
     val totalRounds: Int = 5,
     val terrainShape: TerrainShape = TerrainShape.RANDOM,
+    val timeOfDayOption: TimeOfDayOption = TimeOfDayOption.DAYTIME,
+    val switchTimeEachRound: Boolean = true,
+    val weatherOption: WeatherOption = WeatherOption.RANDOM,
+    val switchWeatherEachRound: Boolean = true,
     val windMode: WindMode = WindMode.SHIFTING,
     val wallMode: WallMode = WallMode.OPEN,
     val gravityMode: GravityMode = GravityMode.EARTH,
@@ -339,7 +430,6 @@ data class Tank(
     val vy: Float = 0f,
     val parachuteDeployed: Boolean = false,
     val recoilOffset: Float = 0f,
-    // AI memory for bracketing previous shots
     val aiLastTargetId: Int = -1,
     val aiLastMissDx: Float = 0f
 ) {
@@ -366,12 +456,13 @@ data class Projectile(
     val rollTimer: Float = 0f,
     val digRemaining: Float = 0f,
     val isDigging: Boolean = false,
+    val bouncesRemaining: Int = 0,
     val napalmBurnTimer: Float = 0f,
     val trail: List<Pair<Float, Float>> = emptyList()
 )
 
 enum class ParticleKind {
-    FIRE, SMOKE, SPARK, DEBRIS, NAPALM_FLAME
+    FIRE, SMOKE, SPARK, DEBRIS, NAPALM_FLAME, ICE, EMP
 }
 
 data class Particle(
@@ -412,6 +503,13 @@ data class Cloud(
     val speedFactor: Float
 )
 
+data class WeatherDrop(
+    val x: Float,
+    val y: Float,
+    val speed: Float,
+    val size: Float
+)
+
 data class RoundStatEntry(
     val playerId: Int,
     val name: String,
@@ -444,7 +542,10 @@ data class GameUiState(
     val screen: GameScreen = GameScreen.MAIN_MENU,
     val settings: MatchSettings = MatchSettings(),
     val currentRound: Int = 1,
-    val skyTheme: SkyTheme = SkyTheme.DAWN_TACTICAL,
+    val skyTheme: SkyTheme = SkyTheme.DAYTIME,
+    val weather: WeatherType = WeatherType.CLEAR,
+    val weatherDrops: List<WeatherDrop> = emptyList(),
+    val lightningAlpha: Float = 0f,
     val wind: Float = 0f, // -100..+100
     val tanks: List<Tank> = emptyList(),
     val activeTankIndex: Int = 0,
@@ -457,6 +558,7 @@ data class GameUiState(
     val screenShake: Float = 0f,
     val statusBanner: String = "",
     val soundEnabled: Boolean = true,
+    val isFastForward: Boolean = false,
     val shopPlayerIndex: Int = 0,
     val roundStats: List<RoundStatEntry> = emptyList(),
     val terrainRevision: Int = 0,

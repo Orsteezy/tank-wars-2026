@@ -33,12 +33,13 @@ class TerrainEngine(
         const val MAT_BEDROCK: Byte = 4
         const val MAT_ADDED_DIRT: Byte = 5
         const val MAT_SCORCHED: Byte = 6
+        const val MAT_ICE: Byte = 7
     }
 
     private val grid = ByteArray(width * height)
     val pixels = IntArray(width * height)
     private val initialSurfaceY = IntArray(width)
-    private var currentTheme: SkyTheme = SkyTheme.DAWN_TACTICAL
+    private var currentTheme: SkyTheme = SkyTheme.DAYTIME
 
     /** Tracks columns that may still have unsupported dirt pixels suspended over air. */
     private val unstableColumns = BooleanArray(width)
@@ -163,16 +164,18 @@ class TerrainEngine(
         return deg.coerceIn(-38f, 38f)
     }
 
-    /** Carves a circular blast crater and scorches its rim, flagging columns for falling dirt. */
-    fun carveCrater(cx: Float, cy: Float, radius: Float) {
+    /** Carves a circular blast crater and scorches (or freezes) its rim, flagging columns for falling dirt. */
+    fun carveCrater(cx: Float, cy: Float, radius: Float, rimMaterial: Byte = MAT_SCORCHED) {
         val r = radius.coerceAtLeast(4f)
         val rSq = r * r
-        val scorchOuter = (r + 5f) * (r + 5f)
+        val rimOuter = (r + if (rimMaterial == MAT_ICE) 8f else 5f)
+        val rimOuterSq = rimOuter * rimOuter
 
-        val minX = (cx - r - 6f).toInt().coerceIn(0, width - 1)
-        val maxX = (cx + r + 6f).toInt().coerceIn(0, width - 1)
-        val minY = (cy - r - 6f).toInt().coerceIn(0, height - 1)
-        val maxY = (cy + r + 6f).toInt().coerceIn(0, height - 2) // keep 1px bedrock floor
+        val minX = (cx - rimOuter - 2f).toInt().coerceIn(0, width - 1)
+        val maxX = (cx + rimOuter + 2f).toInt().coerceIn(0, width - 1)
+        val minY = (cy - rimOuter - 2f).toInt().coerceIn(0, height - 1)
+        val floorMargin = (height * 0.03f).roundToInt().coerceAtLeast(2)
+        val maxY = (cy + rimOuter + 2f).toInt().coerceIn(0, height - floorMargin)
 
         for (y in minY..maxY) {
             val dy = y - cy
@@ -184,8 +187,8 @@ class TerrainEngine(
                 val idx = rowOffset + x
                 if (distSq <= rSq) {
                     grid[idx] = MAT_AIR
-                } else if (distSq <= scorchOuter && grid[idx] != MAT_AIR) {
-                    grid[idx] = MAT_SCORCHED
+                } else if (distSq <= rimOuterSq && grid[idx] != MAT_AIR) {
+                    grid[idx] = rimMaterial
                 }
             }
         }
@@ -313,6 +316,7 @@ class TerrainEngine(
                         MAT_BEDROCK -> theme.bedrockArgb
                         MAT_ADDED_DIRT -> 0xFFB07D4F.toInt()
                         MAT_SCORCHED -> 0xFF1F1D24.toInt()
+                        MAT_ICE -> 0xFF93C5FD.toInt()
                         else -> theme.rockLayerArgb
                     }
 

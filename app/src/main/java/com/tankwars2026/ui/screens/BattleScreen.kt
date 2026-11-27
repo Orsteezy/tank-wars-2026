@@ -60,6 +60,7 @@ fun BattleScreen(
     onOpenWeaponSheet: (Boolean) -> Unit,
     onSelectWeapon: (WeaponType) -> Unit,
     onOpenSandbox: () -> Unit,
+    onSetFastForward: (Boolean) -> Unit,
     onToggleSound: () -> Unit,
     onExitToMenu: () -> Unit
 ) {
@@ -85,143 +86,154 @@ fun BattleScreen(
     val canControl = state.turnPhase == TurnPhase.AIMING && activeTank?.isHuman == true
 
     Box(modifier = Modifier.fillMaxSize().background(TacticalColors.BgDeep)) {
-        // --- Full-Bleed Battlefield Canvas ---
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(canControl) {
-                    if (!canControl) return@pointerInput
-                    detectTapGestures { offset ->
-                        val wx = (offset.x / size.width) * WorldConfig.WIDTH
-                        val wy = (offset.y / size.height) * WorldConfig.HEIGHT
-                        onAimWorldPoint(wx, wy)
-                    }
-                }
-                .pointerInput(canControl) {
-                    if (!canControl) return@pointerInput
-                    detectDragGestures { change, _ ->
-                        change.consume()
-                        val wx = (change.position.x / size.width) * WorldConfig.WIDTH
-                        val wy = (change.position.y / size.height) * WorldConfig.HEIGHT
-                        onAimWorldPoint(wx, wy)
-                    }
-                }
-        ) {
-            val scaleX = size.width / WorldConfig.WIDTH
-            val scaleY = size.height / WorldConfig.HEIGHT
-
-            val shakeX = if (state.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * state.screenShake else 0f
-            val shakeY = if (state.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * state.screenShake else 0f
-
-            // 1. Atmospheric Sky & Parallax Backdrop
-            drawAtmosphericBackdrop(state.skyTheme, state.clouds, scaleX, scaleY)
-
-            withTransform({
-                translate(left = shakeX, top = shakeY)
-            }) {
-                // 2. Layered Destructible Terrain Bitmap
-                drawImage(
-                    image = terrainImageBitmap,
-                    srcOffset = IntOffset.Zero,
-                    srcSize = IntSize(terrain.width, terrain.height),
-                    dstOffset = IntOffset.Zero,
-                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                )
-
-                // 3. Subtle Tactical Aiming Guide (near barrel only, preserves classic skill!)
-                if (canControl && activeTank != null) {
-                    drawAimGuide(activeTank, scaleX, scaleY)
-                }
-
-                // 4. Tanks (with treads, turret, recoil, shields, parachutes, health bars)
-                state.tanks.forEachIndexed { idx, tank ->
-                    if (tank.alive) {
-                        drawModernTank(
-                            tank = tank,
-                            isActive = idx == state.activeTankIndex,
-                            scaleX = scaleX,
-                            scaleY = scaleY,
-                            textPaint = textPaint
-                        )
-                    }
-                }
-
-                // 5. Projectiles & Glowing Trails
-                for (proj in state.projectiles) {
-                    drawProjectile(proj, scaleX, scaleY)
-                }
-
-                // 6. Volumetric Particles
-                for (p in state.particles) {
-                    val alpha = (p.life / p.maxLife).coerceIn(0f, 1f)
-                    val px = p.x * scaleX
-                    val py = p.y * scaleY
-                    val rad = p.size * ((scaleX + scaleY) * 0.5f) *
-                        if (p.kind == ParticleKind.SMOKE) (1.6f - alpha * 0.6f) else alpha.coerceAtLeast(0.35f)
-                    drawCircle(
-                        color = Color(p.colorHex).copy(alpha = alpha * if (p.kind == ParticleKind.SMOKE) 0.55f else 0.92f),
-                        radius = rad.coerceAtLeast(1.5f),
-                        center = Offset(px, py)
-                    )
-                }
-
-                // 7. Expanding Shockwaves
-                for (sw in state.shockwaves) {
-                    val r = sw.maxRadius * sw.progress * ((scaleX + scaleY) * 0.5f)
-                    val alpha = (1f - sw.progress).coerceIn(0f, 1f)
-                    drawCircle(
-                        color = Color(sw.colorHex).copy(alpha = alpha * 0.7f),
-                        radius = r,
-                        center = Offset(sw.x * scaleX, sw.y * scaleY),
-                        style = Stroke(width = (1f - sw.progress) * 8f + 1.5f)
-                    )
-                }
-
-                // 8. Floating Combat Callouts
-                for (ft in state.floatingTexts) {
-                    val alpha = ((ft.life / ft.maxLife) * 255).toInt().coerceIn(0, 255)
-                    textPaint.color = Color(ft.colorHex).toArgb()
-                    textPaint.alpha = alpha
-                    textPaint.textSize = 15f * ((scaleX + scaleY) * 0.5f)
-                    drawContext.canvas.nativeCanvas.drawText(
-                        ft.text,
-                        ft.x * scaleX,
-                        ft.y * scaleY,
-                        textPaint
-                    )
-                }
-            }
-        }
-
-        // --- Top Glassmorphic Tactical HUD ---
-        TopTacticalHud(
-            state = state,
-            onOpenSandbox = onOpenSandbox,
-            onToggleSound = onToggleSound,
-            onExitToMenu = onExitToMenu,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        )
-
-        // --- Bottom Control Deck (Visible for Human Aiming) ---
-        if (activeTank != null) {
-            BottomControlDeck(
-                tank = activeTank,
-                enabled = canControl,
-                onAdjustAngle = onAdjustAngle,
-                onSetAngle = onSetAngle,
-                onAdjustPower = onAdjustPower,
-                onSetPower = onSetPower,
-                onMoveTank = onMoveTank,
-                onOpenWeapons = { onOpenWeaponSheet(true) },
-                onFire = onFire,
+        Column(modifier = Modifier.fillMaxSize()) {
+            // --- Unobstructed Battlefield Viewport (100% visible above the bottom control deck!) ---
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            )
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(canControl) {
+                            if (!canControl) return@pointerInput
+                            detectTapGestures { offset ->
+                                val wx = (offset.x / size.width) * WorldConfig.WIDTH
+                                val wy = (offset.y / size.height) * WorldConfig.HEIGHT
+                                onAimWorldPoint(wx, wy)
+                            }
+                        }
+                        .pointerInput(canControl) {
+                            if (!canControl) return@pointerInput
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                val wx = (change.position.x / size.width) * WorldConfig.WIDTH
+                                val wy = (change.position.y / size.height) * WorldConfig.HEIGHT
+                                onAimWorldPoint(wx, wy)
+                            }
+                        }
+                ) {
+                    val scaleX = size.width / WorldConfig.WIDTH
+                    val scaleY = size.height / WorldConfig.HEIGHT
+
+                    val shakeX = if (state.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * state.screenShake else 0f
+                    val shakeY = if (state.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * state.screenShake else 0f
+
+                    // 1. Atmospheric Sky & Parallax Backdrop
+                    drawAtmosphericBackdrop(state.skyTheme, state.clouds, state.lightningAlpha, scaleX, scaleY)
+
+                    withTransform({
+                        translate(left = shakeX, top = shakeY)
+                    }) {
+                        // 2. Layered Destructible Terrain Bitmap
+                        drawImage(
+                            image = terrainImageBitmap,
+                            srcOffset = IntOffset.Zero,
+                            srcSize = IntSize(terrain.width, terrain.height),
+                            dstOffset = IntOffset.Zero,
+                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                        )
+
+                        // 3. Subtle Tactical Aiming Guide (near barrel only, preserves classic skill!)
+                        if (canControl && activeTank != null) {
+                            drawAimGuide(activeTank, scaleX, scaleY)
+                        }
+
+                        // 4. Tanks (with treads, turret, recoil, shields, parachutes, health bars)
+                        state.tanks.forEachIndexed { idx, tank ->
+                            if (tank.alive) {
+                                drawModernTank(
+                                    tank = tank,
+                                    isActive = idx == state.activeTankIndex,
+                                    scaleX = scaleX,
+                                    scaleY = scaleY,
+                                    textPaint = textPaint
+                                )
+                            }
+                        }
+
+                        // 5. Projectiles & Glowing Trails
+                        for (proj in state.projectiles) {
+                            drawProjectile(proj, scaleX, scaleY)
+                        }
+
+                        // 6. Volumetric Particles
+                        for (p in state.particles) {
+                            val alpha = (p.life / p.maxLife).coerceIn(0f, 1f)
+                            val px = p.x * scaleX
+                            val py = p.y * scaleY
+                            val rad = p.size * ((scaleX + scaleY) * 0.5f) *
+                                if (p.kind == ParticleKind.SMOKE) (1.6f - alpha * 0.6f) else alpha.coerceAtLeast(0.35f)
+                            drawCircle(
+                                color = Color(p.colorHex).copy(alpha = alpha * if (p.kind == ParticleKind.SMOKE) 0.55f else 0.92f),
+                                radius = rad.coerceAtLeast(1.5f),
+                                center = Offset(px, py)
+                            )
+                        }
+
+                        // 7. Expanding Shockwaves
+                        for (sw in state.shockwaves) {
+                            val r = sw.maxRadius * sw.progress * ((scaleX + scaleY) * 0.5f)
+                            val alpha = (1f - sw.progress).coerceIn(0f, 1f)
+                            drawCircle(
+                                color = Color(sw.colorHex).copy(alpha = alpha * 0.7f),
+                                radius = r,
+                                center = Offset(sw.x * scaleX, sw.y * scaleY),
+                                style = Stroke(width = (1f - sw.progress) * 8f + 1.5f)
+                            )
+                        }
+
+                        // 8. Dynamic Weather Overlay (Rain, Snow, Hail, Fog, Sandstorm)
+                        drawWeatherOverlay(state.weather, state.weatherDrops, state.wind, scaleX, scaleY)
+
+                        // 9. Floating Combat Callouts
+                        for (ft in state.floatingTexts) {
+                            val alpha = ((ft.life / ft.maxLife) * 255).toInt().coerceIn(0, 255)
+                            textPaint.color = Color(ft.colorHex).toArgb()
+                            textPaint.alpha = alpha
+                            textPaint.textSize = 15f * ((scaleX + scaleY) * 0.5f)
+                            drawContext.canvas.nativeCanvas.drawText(
+                                ft.text,
+                                ft.x * scaleX,
+                                ft.y * scaleY,
+                                textPaint
+                            )
+                        }
+                    }
+                }
+
+                // --- Top Glassmorphic Tactical HUD ---
+                TopTacticalHud(
+                    state = state,
+                    onSetFastForward = onSetFastForward,
+                    onOpenSandbox = onOpenSandbox,
+                    onToggleSound = onToggleSound,
+                    onExitToMenu = onExitToMenu,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+
+            // --- Dedicated Bottom Control Dock (never covers any tank or crater!) ---
+            if (activeTank != null) {
+                BottomControlDeck(
+                    tank = activeTank,
+                    enabled = canControl,
+                    onAdjustAngle = onAdjustAngle,
+                    onSetAngle = onSetAngle,
+                    onAdjustPower = onAdjustPower,
+                    onSetPower = onSetPower,
+                    onMoveTank = onMoveTank,
+                    onOpenWeapons = { onOpenWeaponSheet(true) },
+                    onFire = onFire,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
 
         // --- Weapon Selector Overlay ---
@@ -238,6 +250,7 @@ fun BattleScreen(
 private fun DrawScope.drawAtmosphericBackdrop(
     theme: SkyTheme,
     clouds: List<Cloud>,
+    lightningAlpha: Float,
     scaleX: Float,
     scaleY: Float
 ) {
@@ -250,6 +263,10 @@ private fun DrawScope.drawAtmosphericBackdrop(
             colors = listOf(Color(theme.skyTop), Color(theme.skyMid), Color(theme.skyHorizon))
         )
     )
+
+    if (lightningAlpha > 0.01f) {
+        drawRect(color = Color.White.copy(alpha = lightningAlpha.coerceIn(0f, 0.6f)))
+    }
 
     // Night stars or Sun/Moon orb
     if (theme.isNight) {
@@ -517,9 +534,79 @@ private fun DrawScope.drawProjectile(proj: Projectile, scaleX: Float, scaleY: Fl
     drawCircle(Color.White, radius = r, center = Offset(px, py))
 }
 
+private fun DrawScope.drawWeatherOverlay(
+    weather: WeatherType,
+    drops: List<WeatherDrop>,
+    wind: Float,
+    scaleX: Float,
+    scaleY: Float
+) {
+    val w = size.width
+    val h = size.height
+    when (weather) {
+        WeatherType.RAIN, WeatherType.THUNDERSTORM -> {
+            val slant = wind * 0.16f * scaleX
+            val color = if (weather == WeatherType.THUNDERSTORM) Color(0x99BAE6FD) else Color(0x80CBD5E1)
+            for (d in drops) {
+                val x = d.x * scaleX
+                val y = d.y * scaleY
+                val len = d.size * scaleY
+                drawLine(
+                    color = color,
+                    start = Offset(x, y),
+                    end = Offset(x + slant, y + len),
+                    strokeWidth = 1.6f
+                )
+            }
+        }
+        WeatherType.SNOW -> {
+            for (d in drops) {
+                drawCircle(
+                    color = Color(0xCCFFFFFF),
+                    radius = d.size * ((scaleX + scaleY) * 0.5f),
+                    center = Offset(d.x * scaleX, d.y * scaleY)
+                )
+            }
+        }
+        WeatherType.HAIL -> {
+            for (d in drops) {
+                drawCircle(
+                    color = Color(0xDDE0F2FE),
+                    radius = d.size * ((scaleX + scaleY) * 0.5f),
+                    center = Offset(d.x * scaleX, d.y * scaleY)
+                )
+            }
+        }
+        WeatherType.FOG -> {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color(0x33CBD5E1), Color(0x66E2E8F0)),
+                    startY = h * 0.30f,
+                    endY = h
+                )
+            )
+        }
+        WeatherType.SANDSTORM -> {
+            drawRect(color = Color(0x28D97706))
+            for (d in drops) {
+                val x = d.x * scaleX
+                val y = d.y * scaleY
+                drawLine(
+                    color = Color(0x88F59E0B),
+                    start = Offset(x, y),
+                    end = Offset(x + 14f * scaleX, y + 2f * scaleY),
+                    strokeWidth = d.size
+                )
+            }
+        }
+        else -> Unit
+    }
+}
+
 @Composable
 private fun TopTacticalHud(
     state: GameUiState,
+    onSetFastForward: (Boolean) -> Unit,
     onOpenSandbox: () -> Unit,
     onToggleSound: () -> Unit,
     onExitToMenu: () -> Unit,
@@ -537,22 +624,22 @@ private fun TopTacticalHud(
             border = BorderStroke(1.dp, TacticalColors.GlassBorder)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "R${state.currentRound}/${state.settings.totalRounds}",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Black,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     color = TacticalColors.AccentAmber
                 )
                 val active = state.activeTank
                 if (active != null) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
                             .background(Color(active.colorHex))
                     )
@@ -560,21 +647,21 @@ private fun TopTacticalHud(
                         text = state.statusBanner.ifEmpty { active.name.uppercase() },
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         color = TacticalColors.TextPrimary
                     )
                 }
             }
         }
 
-        // Center: Wind Telemetry Badge
+        // Center: Wind & Weather Telemetry Badge
         Surface(
             color = TacticalColors.GlassPanel,
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.dp, TacticalColors.GlassBorder)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -582,7 +669,7 @@ private fun TopTacticalHud(
                     imageVector = Icons.Default.Air,
                     contentDescription = "Wind",
                     tint = TacticalColors.AccentCyan,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 val windVal = state.wind.roundToInt()
                 val dirSymbol = when {
@@ -594,14 +681,64 @@ private fun TopTacticalHud(
                     text = "WIND ${abs(windVal)} $dirSymbol",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     color = TacticalColors.TextPrimary
+                )
+                Text(
+                    text = "• ${state.weather.label.uppercase()}",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = TacticalColors.AccentAmber
                 )
             }
         }
 
-        // Right: Arsenal Settings, Sound & Menu Buttons
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Right: 2x Fast-Forward (Hold Clock), Arsenal Settings, Sound & Menu Buttons
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                color = if (state.isFastForward) TacticalColors.AccentCyan else TacticalColors.GlassPanel,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (state.isFastForward) Color.White else TacticalColors.AccentCyan.copy(alpha = 0.7f)
+                ),
+                modifier = Modifier
+                    .height(34.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                onSetFastForward(true)
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    onSetFastForward(false)
+                                }
+                            }
+                        )
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Schedule,
+                        contentDescription = "Hold for 2x Speed",
+                        tint = if (state.isFastForward) Color(0xFF04111F) else TacticalColors.AccentCyan,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "2x",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 11.sp,
+                        color = if (state.isFastForward) Color(0xFF04111F) else TacticalColors.AccentCyan
+                    )
+                }
+            }
+
             Surface(
                 color = TacticalColors.GlassPanel,
                 shape = RoundedCornerShape(10.dp),

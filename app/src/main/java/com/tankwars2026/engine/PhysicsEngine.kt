@@ -69,7 +69,12 @@ object PhysicsEngine {
             y = my,
             vx = vx,
             vy = vy,
-            digRemaining = if (tank.selectedWeapon == WeaponType.DIGGER) 54f else 0f,
+            digRemaining = when (tank.selectedWeapon) {
+                WeaponType.DIGGER -> 54f
+                WeaponType.BUNKER_BUSTER -> 96f
+                else -> 0f
+            },
+            bouncesRemaining = if (tank.selectedWeapon == WeaponType.PLASMA_SKIPPER) 2 else 0,
             trail = listOf(mx to my)
         )
     }
@@ -279,7 +284,7 @@ object PhysicsEngine {
                             val dist = hypot((nx - p.x).toDouble(), (ny - p.y).toDouble()).toFloat()
                             val rem = p.digRemaining - dist
                             terrain.carveCrater(nx, ny, 7f)
-                            if (rem <= 0f || ny >= terrain.height - 12f) {
+                            if (rem <= 0f || ny >= terrain.height - 18f) {
                                 impacts.add(ImpactEvent(nx, ny, p.weapon, p.ownerId))
                                 destroyed = true
                                 break
@@ -294,6 +299,88 @@ object PhysicsEngine {
                                     trail = (p.trail + (nx to ny)).takeLast(24)
                                 )
                                 continue
+                            }
+                        }
+                        WeaponType.BUNKER_BUSTER -> {
+                            val dist = hypot((nx - p.x).toDouble(), (ny - p.y).toDouble()).toFloat()
+                            val rem = p.digRemaining - dist
+                            terrain.carveCrater(nx, ny, 10f)
+                            if (rem <= 0f || ny >= terrain.height - 22f) {
+                                impacts.add(ImpactEvent(nx, ny, p.weapon, p.ownerId))
+                                destroyed = true
+                                break
+                            } else {
+                                // Drills sharply downward into hills/bunkers
+                                p = p.copy(
+                                    x = nx,
+                                    y = ny,
+                                    vx = nvx * 0.35f,
+                                    vy = max(nvy, 250f),
+                                    isDigging = true,
+                                    digRemaining = rem,
+                                    trail = (p.trail + (nx to ny)).takeLast(26)
+                                )
+                                continue
+                            }
+                        }
+                        WeaponType.PLASMA_SKIPPER -> {
+                            if (p.bouncesRemaining > 0) {
+                                terrain.carveCrater(nx, ny, 11f)
+                                val bounceVx = nvx * 0.78f
+                                val bounceVy = -(abs(nvy) * 0.62f + 70f)
+                                repeat(8) {
+                                    particles.add(
+                                        Particle(
+                                            x = nx, y = ny - 3f,
+                                            vx = Random.nextFloat() * 120f - 60f,
+                                            vy = -Random.nextFloat() * 90f - 20f,
+                                            size = 4f, colorHex = 0xFFEC4899,
+                                            life = 0.35f, maxLife = 0.35f, kind = ParticleKind.SPARK
+                                        )
+                                    )
+                                }
+                                p = p.copy(
+                                    x = nx,
+                                    y = (ny - 5f).coerceAtLeast(4f),
+                                    vx = bounceVx,
+                                    vy = bounceVy,
+                                    bouncesRemaining = p.bouncesRemaining - 1,
+                                    trail = (p.trail + (nx to ny)).takeLast(28)
+                                )
+                                continue
+                            } else {
+                                impacts.add(ImpactEvent(nx, ny, p.weapon, p.ownerId))
+                                destroyed = true
+                                break
+                            }
+                        }
+                        WeaponType.METEOR_SHOWER -> {
+                            if (!p.isSubMunition) {
+                                // Beacon impact calls down 4 orbital meteors from above!
+                                val offsets = listOf(-72f, -24f, 24f, 72f)
+                                offsets.forEachIndexed { idx, ox ->
+                                    val mx = (nx + ox + Random.nextFloat() * 14f - 7f).coerceIn(20f, terrain.width - 20f)
+                                    surviving.add(
+                                        Projectile(
+                                            id = nextId(),
+                                            ownerId = p.ownerId,
+                                            weapon = WeaponType.METEOR_SHOWER,
+                                            x = mx - 35f,
+                                            y = -30f - idx * 65f,
+                                            vx = 48f,
+                                            vy = 320f + idx * 18f,
+                                            isSubMunition = true,
+                                            trail = listOf((mx - 35f) to (-30f - idx * 65f))
+                                        )
+                                    )
+                                }
+                                impacts.add(ImpactEvent(nx, ny, WeaponType.METEOR_SHOWER, p.ownerId, isSubMunition = false))
+                                destroyed = true
+                                break
+                            } else {
+                                impacts.add(ImpactEvent(nx, ny, WeaponType.METEOR_SHOWER, p.ownerId, isSubMunition = true))
+                                destroyed = true
+                                break
                             }
                         }
                         WeaponType.NAPALM -> {
@@ -391,9 +478,18 @@ object PhysicsEngine {
             return tanks to emptyList()
         }
 
-        val radius = if (weapon == WeaponType.NAPALM && !impact.isSubMunition) 22f else weapon.blastRadius
-        val maxDamage = if (weapon == WeaponType.NAPALM && !impact.isSubMunition) 14f else weapon.maxDamage
-        terrain.carveCrater(impact.x, impact.y, radius)
+        val radius = when {
+            weapon == WeaponType.NAPALM && !impact.isSubMunition -> 22f
+            weapon == WeaponType.METEOR_SHOWER && !impact.isSubMunition -> 16f
+            else -> weapon.blastRadius
+        }
+        val maxDamage = when {
+            weapon == WeaponType.NAPALM && !impact.isSubMunition -> 14f
+            weapon == WeaponType.METEOR_SHOWER && !impact.isSubMunition -> 8f
+            else -> weapon.maxDamage
+        }
+        val rimMat = if (weapon == WeaponType.CRYO_SHELL) TerrainEngine.MAT_ICE else TerrainEngine.MAT_SCORCHED
+        terrain.carveCrater(impact.x, impact.y, radius, rimMaterial = rimMat)
 
         val damageEvents = mutableListOf<DamageEvent>()
         val updatedTanks = tanks.map { tank ->
@@ -410,9 +506,17 @@ object PhysicsEngine {
             var shieldAbsorbed = 0f
 
             if (newShield > 0f) {
-                shieldAbsorbed = min(newShield, remainingDmg)
-                newShield -= shieldAbsorbed
-                remainingDmg -= shieldAbsorbed
+                if (weapon == WeaponType.EMP_PULSE) {
+                    // EMP shreds shields at 3x effectiveness!
+                    val shieldDmg = rawDamage * 3.0f
+                    shieldAbsorbed = min(newShield, shieldDmg)
+                    newShield = (newShield - shieldDmg).coerceAtLeast(0f)
+                    remainingDmg = rawDamage * 0.65f
+                } else {
+                    shieldAbsorbed = min(newShield, remainingDmg)
+                    newShield -= shieldAbsorbed
+                    remainingDmg -= shieldAbsorbed
+                }
             }
 
             val newHealth = (tank.health - remainingDmg).coerceAtLeast(0f)
@@ -424,6 +528,7 @@ object PhysicsEngine {
 
             val label = when {
                 killed -> "DESTROYED!"
+                weapon == WeaponType.EMP_PULSE && shieldAbsorbed > 0f -> "EMP SHIELD -${shieldAbsorbed.roundToInt()}"
                 remainingDmg < 1f && shieldAbsorbed > 0f -> "SHIELD -${shieldAbsorbed.roundToInt()}"
                 falloff > 0.82f -> "DIRECT -${remainingDmg.roundToInt()}"
                 else -> "-${remainingDmg.roundToInt()}"
@@ -588,10 +693,12 @@ object PhysicsEngine {
             val isSmoke = i % 3 == 0
             val isSpark = i % 5 == 0
             val color = when {
-                isSmoke -> 0xFF475569
-                isSpark -> 0xFFFEF08A
+                isSmoke -> if (weapon == WeaponType.CRYO_SHELL) 0xFFBAE6FD else 0xFF475569
+                isSpark -> if (weapon == WeaponType.EMP_PULSE) 0xFF22D3EE else 0xFFFEF08A
                 weapon == WeaponType.BABY_NUKE -> if (i % 2 == 0) 0xFFEF4444 else 0xFFF97316
-                weapon == WeaponType.RAILGUN -> 0xFF22D3EE
+                weapon == WeaponType.RAILGUN || weapon == WeaponType.EMP_PULSE -> 0xFF22D3EE
+                weapon == WeaponType.CRYO_SHELL -> if (i % 2 == 0) 0xFF93C5FD else 0xFFE0F2FE
+                weapon == WeaponType.PLASMA_SKIPPER -> if (i % 2 == 0) 0xFFEC4899 else 0xFFF472B6
                 else -> if (i % 2 == 0) 0xFFF97316 else 0xFFFACC15
             }
             val life = if (isSmoke) Random.nextFloat() * 0.9f + 0.6f else Random.nextFloat() * 0.55f + 0.25f

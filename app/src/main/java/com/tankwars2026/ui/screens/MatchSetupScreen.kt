@@ -2,6 +2,7 @@ package com.tankwars2026.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,9 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +40,9 @@ fun MatchSetupScreen(
     onOpenSandbox: () -> Unit,
     onStartMatch: () -> Unit
 ) {
+    var editingPlayer by remember { mutableStateOf<PlayerConfig?>(null) }
+    var draftName by remember { mutableStateOf("") }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -108,9 +113,9 @@ fun MatchSetupScreen(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Left: Players Roster
+            // Left: Players Roster (tap any name to rename!)
             Surface(
-                modifier = Modifier.weight(1.1f).fillMaxHeight(),
+                modifier = Modifier.weight(1.05f).fillMaxHeight(),
                 color = TacticalColors.SurfaceDark,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, TacticalColors.GlassBorder)
@@ -121,11 +126,18 @@ fun MatchSetupScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "COMMANDERS (${settings.players.size}/6)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TacticalColors.AccentCyan
-                        )
+                        Column {
+                            Text(
+                                text = "COMMANDERS (${settings.players.size}/6)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TacticalColors.AccentCyan
+                            )
+                            Text(
+                                text = "Tap a name to customize it",
+                                fontSize = 10.sp,
+                                color = TacticalColors.TextMuted
+                            )
+                        }
                         if (settings.players.size < 6) {
                             FilledTonalButton(
                                 onClick = onAddPlayer,
@@ -149,6 +161,10 @@ fun MatchSetupScreen(
                             PlayerConfigRow(
                                 player = player,
                                 canRemove = settings.players.size > 2,
+                                onEditName = {
+                                    editingPlayer = player
+                                    draftName = player.name
+                                },
                                 onToggleHuman = {
                                     onUpdatePlayer(player.id) { it.copy(isHuman = !it.isHuman) }
                                 },
@@ -164,9 +180,9 @@ fun MatchSetupScreen(
                 }
             }
 
-            // Right: Battlefield Rules
+            // Right: Battlefield, Time of Day & Weather Rules
             Surface(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1.1f).fillMaxHeight(),
                 color = TacticalColors.SurfaceDark,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, TacticalColors.GlassBorder)
@@ -178,7 +194,7 @@ fun MatchSetupScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "BATTLEFIELD RULES",
+                        text = "BATTLEFIELD, TIME & WEATHER",
                         style = MaterialTheme.typography.labelLarge,
                         color = TacticalColors.AccentAmber
                     )
@@ -190,6 +206,74 @@ fun MatchSetupScreen(
                         optionLabel = { "$it Rounds" },
                         onSelect = { r -> onUpdateSettings { it.copy(totalRounds = r) } }
                     )
+
+                    // Time of Day + Stay Same / Switch Per Round
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "TIME OF DAY",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = TacticalColors.TextMuted
+                            )
+                            FilterChip(
+                                selected = settings.switchTimeEachRound,
+                                onClick = {
+                                    onUpdateSettings { it.copy(switchTimeEachRound = !it.switchTimeEachRound) }
+                                },
+                                label = {
+                                    Text(
+                                        text = if (settings.switchTimeEachRound) "Switch Each Round" else "Stay Same",
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            )
+                        }
+                        OptionChipsOnly(
+                            options = TimeOfDayOption.entries,
+                            selected = settings.timeOfDayOption,
+                            optionLabel = { it.label },
+                            onSelect = { tod -> onUpdateSettings { it.copy(timeOfDayOption = tod) } }
+                        )
+                    }
+
+                    // Weather + Stay Same / Switch Per Round
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "WEATHER",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = TacticalColors.TextMuted
+                            )
+                            FilterChip(
+                                selected = settings.switchWeatherEachRound,
+                                onClick = {
+                                    onUpdateSettings { it.copy(switchWeatherEachRound = !it.switchWeatherEachRound) }
+                                },
+                                label = {
+                                    Text(
+                                        text = if (settings.switchWeatherEachRound) "Switch Each Round" else "Stay Same",
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            )
+                        }
+                        OptionChipsOnly(
+                            options = WeatherOption.entries,
+                            selected = settings.weatherOption,
+                            optionLabel = { it.label },
+                            onSelect = { w -> onUpdateSettings { it.copy(weatherOption = w) } }
+                        )
+                    }
 
                     OptionRow(
                         label = "Terrain",
@@ -226,12 +310,53 @@ fun MatchSetupScreen(
             }
         }
     }
+
+    // Rename Commander Dialog
+    val target = editingPlayer
+    if (target != null) {
+        AlertDialog(
+            onDismissRequest = { editingPlayer = null },
+            containerColor = TacticalColors.SurfaceDark,
+            title = {
+                Text(
+                    text = "RENAME COMMANDER",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TacticalColors.AccentCyan
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { if (it.length <= 16) draftName = it },
+                    singleLine = true,
+                    label = { Text("Commander Name") }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleaned = draftName.trim().ifEmpty { target.name }
+                        onUpdatePlayer(target.id) { it.copy(name = cleaned) }
+                        editingPlayer = null
+                    }
+                ) {
+                    Text("SAVE")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingPlayer = null }) {
+                    Text("CANCEL", color = TacticalColors.TextMuted)
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun PlayerConfigRow(
     player: PlayerConfig,
     canRemove: Boolean,
+    onEditName: () -> Unit,
     onToggleHuman: () -> Unit,
     onCycleAi: () -> Unit,
     onRemove: () -> Unit
@@ -244,23 +369,35 @@ private fun PlayerConfigRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onEditName)
+            ) {
                 Box(
                     modifier = Modifier
                         .size(14.dp)
                         .clip(CircleShape)
                         .background(Color(player.colorHex))
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = player.name,
                     color = TacticalColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = "Rename",
+                    tint = TacticalColors.TextMuted,
+                    modifier = Modifier.size(14.dp)
                 )
             }
 
@@ -294,7 +431,7 @@ private fun PlayerConfigRow(
                 if (canRemove) {
                     IconButton(
                         onClick = onRemove,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
                             Icons.Default.Delete,
@@ -325,18 +462,29 @@ private fun <T> OptionRow(
             fontFamily = FontFamily.Monospace,
             color = TacticalColors.TextMuted
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            options.forEach { opt ->
-                val isSel = opt == selected
-                FilterChip(
-                    selected = isSel,
-                    onClick = { onSelect(opt) },
-                    label = { Text(optionLabel(opt), fontSize = 11.sp) }
-                )
-            }
+        OptionChipsOnly(options, selected, optionLabel, onSelect)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> OptionChipsOnly(
+    options: List<T>,
+    selected: T,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEach { opt ->
+            val isSel = opt == selected
+            FilterChip(
+                selected = isSel,
+                onClick = { onSelect(opt) },
+                label = { Text(optionLabel(opt), fontSize = 11.sp) }
+            )
         }
     }
 }

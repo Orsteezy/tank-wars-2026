@@ -226,13 +226,88 @@ class GameViewModel : ViewModel() {
         )
     }
 
+    fun setFastForward(active: Boolean) {
+        _uiState.update { it.copy(isFastForward = active) }
+    }
+
+    private fun resolveSkyTheme(roundNumber: Int, settings: MatchSettings, previous: SkyTheme): SkyTheme {
+        if (roundNumber > 1 && !settings.switchTimeEachRound) return previous
+        return when (settings.timeOfDayOption) {
+            TimeOfDayOption.DAYTIME -> SkyTheme.DAYTIME
+            TimeOfDayOption.MORNING -> SkyTheme.MORNING
+            TimeOfDayOption.SUNSET -> SkyTheme.SUNSET
+            TimeOfDayOption.NIGHT -> SkyTheme.NIGHT
+            TimeOfDayOption.RANDOM -> {
+                val all = SkyTheme.entries
+                if (roundNumber > 1 && all.size > 1) {
+                    all.filterNot { it == previous }.random()
+                } else {
+                    all.random()
+                }
+            }
+        }
+    }
+
+    private fun resolveWeather(roundNumber: Int, settings: MatchSettings, previous: WeatherType): WeatherType {
+        if (roundNumber > 1 && !settings.switchWeatherEachRound) return previous
+        return when (settings.weatherOption) {
+            WeatherOption.CLEAR -> WeatherType.CLEAR
+            WeatherOption.CLOUDY -> WeatherType.CLOUDY
+            WeatherOption.RAIN -> WeatherType.RAIN
+            WeatherOption.SNOW -> WeatherType.SNOW
+            WeatherOption.HAIL -> WeatherType.HAIL
+            WeatherOption.FOG -> WeatherType.FOG
+            WeatherOption.SANDSTORM -> WeatherType.SANDSTORM
+            WeatherOption.THUNDERSTORM -> WeatherType.THUNDERSTORM
+            WeatherOption.RANDOM -> {
+                val all = WeatherType.entries
+                if (roundNumber > 1 && all.size > 1) {
+                    all.filterNot { it == previous }.random()
+                } else {
+                    all.random()
+                }
+            }
+        }
+    }
+
+    private fun createWeatherDrops(weather: WeatherType): List<WeatherDrop> {
+        val count = when (weather) {
+            WeatherType.RAIN -> 85
+            WeatherType.THUNDERSTORM -> 115
+            WeatherType.SNOW -> 70
+            WeatherType.HAIL -> 65
+            WeatherType.SANDSTORM -> 95
+            else -> 0
+        }
+        return List(count) {
+            WeatherDrop(
+                x = Random.nextFloat() * WorldConfig.WIDTH,
+                y = Random.nextFloat() * WorldConfig.HEIGHT,
+                speed = when (weather) {
+                    WeatherType.SNOW -> Random.nextFloat() * 55f + 45f
+                    WeatherType.HAIL -> Random.nextFloat() * 190f + 380f
+                    WeatherType.SANDSTORM -> Random.nextFloat() * 80f + 40f
+                    else -> Random.nextFloat() * 160f + 360f
+                },
+                size = when (weather) {
+                    WeatherType.SNOW -> Random.nextFloat() * 2.5f + 2f
+                    WeatherType.HAIL -> Random.nextFloat() * 2.5f + 2.5f
+                    WeatherType.SANDSTORM -> Random.nextFloat() * 2f + 1.5f
+                    else -> Random.nextFloat() * 8f + 10f
+                }
+            )
+        }
+    }
+
     private fun startRound(roundNumber: Int, carryTanks: List<Tank>) {
         stopLoops()
         roundKills.clear()
         roundCashEarned.clear()
 
-        val settings = _uiState.value.settings
-        val theme = SkyTheme.entries[(roundNumber - 1) % SkyTheme.entries.size]
+        val currentState = _uiState.value
+        val settings = currentState.settings
+        val theme = resolveSkyTheme(roundNumber, settings, currentState.skyTheme)
+        val weather = resolveWeather(roundNumber, settings, currentState.weather)
         terrain.generate(settings.terrainShape, theme)
 
         // Distribute tanks evenly across the battlefield with shuffled order
@@ -251,7 +326,6 @@ class GameViewModel : ViewModel() {
             val slope = terrain.getSlopeDegrees(x)
             val defaultAngle = if (x < WorldConfig.WIDTH * 0.5f) 52f else 128f
 
-            // Ensure selected weapon still has ammo
             val validWeapon = if (tank.ammoCount(tank.selectedWeapon) > 0) {
                 tank.selectedWeapon
             } else WeaponType.STANDARD
@@ -275,19 +349,21 @@ class GameViewModel : ViewModel() {
 
         val initialWind = when (settings.windMode) {
             WindMode.OFF -> 0f
-            WindMode.PER_ROUND, WindMode.SHIFTING -> Random.nextFloat() * 140f - 70f
+            WindMode.PER_ROUND, WindMode.SHIFTING ->
+                ((Random.nextFloat() * 140f - 70f) * weather.windMultiplier).coerceIn(-95f, 95f)
         }
 
-        val clouds = List(6) {
+        val clouds = List(weather.cloudCount) {
             Cloud(
                 x = Random.nextFloat() * WorldConfig.WIDTH,
-                y = Random.nextFloat() * 190f + 35f,
-                width = Random.nextFloat() * 120f + 90f,
-                height = Random.nextFloat() * 26f + 22f,
-                alpha = Random.nextFloat() * 0.18f + 0.10f,
+                y = Random.nextFloat() * 185f + 30f,
+                width = Random.nextFloat() * 130f + 95f,
+                height = Random.nextFloat() * 28f + 24f,
+                alpha = (Random.nextFloat() * 0.18f + 0.12f + weather.cloudAlphaBoost).coerceAtMost(0.55f),
                 speedFactor = Random.nextFloat() * 0.5f + 0.5f
             )
         }
+        val weatherDrops = createWeatherDrops(weather)
 
         val firstIdx = Random.nextInt(positioned.size)
         val firstTank = positioned[firstIdx]
@@ -297,6 +373,9 @@ class GameViewModel : ViewModel() {
                 screen = GameScreen.BATTLE,
                 currentRound = roundNumber,
                 skyTheme = theme,
+                weather = weather,
+                weatherDrops = weatherDrops,
+                lightningAlpha = 0f,
                 wind = initialWind,
                 tanks = positioned,
                 activeTankIndex = firstIdx,
@@ -307,6 +386,7 @@ class GameViewModel : ViewModel() {
                 floatingTexts = emptyList(),
                 clouds = clouds,
                 screenShake = 0f,
+                isFastForward = false,
                 statusBanner = "ROUND $roundNumber • ${firstTank.name.uppercase()}'S TURN",
                 terrainRevision = it.terrainRevision + 1,
                 showWeaponSheet = false
@@ -475,7 +555,10 @@ class GameViewModel : ViewModel() {
                 val nowNs = System.nanoTime()
                 val dt = ((nowNs - lastTimeNs) / 1_000_000_000f).coerceIn(0.004f, 0.033f)
                 lastTimeNs = nowNs
-                stepSimulation(dt)
+                val steps = if (_uiState.value.isFastForward) 2 else 1
+                repeat(steps) {
+                    stepSimulation(dt)
+                }
                 delay(16L)
             }
         }
@@ -487,13 +570,40 @@ class GameViewModel : ViewModel() {
 
         val gravity = state.settings.gravityMode.gravity
 
-        // 1. Animate clouds driven by wind
+        // 1. Animate clouds & weather precipitation driven by wind
         val updatedClouds = state.clouds.map { c ->
             var nx = c.x + (state.wind * 0.35f + 8f) * c.speedFactor * dt
             if (nx > WorldConfig.WIDTH + c.width) nx = -c.width
             if (nx < -c.width) nx = WorldConfig.WIDTH + c.width
             c.copy(x = nx)
         }
+
+        val updatedDrops = if (state.weatherDrops.isEmpty()) state.weatherDrops else {
+            val windDrift = when (state.weather) {
+                WeatherType.SANDSTORM -> (if (state.wind >= 0) 260f else -260f) + state.wind * 2.2f
+                WeatherType.SNOW -> state.wind * 0.9f
+                else -> state.wind * 1.4f
+            }
+            state.weatherDrops.map { d ->
+                var nx = d.x + windDrift * dt
+                var ny = d.y + d.speed * dt
+                if (ny > WorldConfig.HEIGHT) {
+                    ny = -8f
+                    nx = Random.nextFloat() * WorldConfig.WIDTH
+                }
+                if (nx > WorldConfig.WIDTH) nx -= WorldConfig.WIDTH
+                if (nx < 0f) nx += WorldConfig.WIDTH
+                d.copy(x = nx, y = ny)
+            }
+        }
+
+        val nextLightning = if (state.weather == WeatherType.THUNDERSTORM) {
+            if (state.lightningAlpha > 0.02f) {
+                (state.lightningAlpha - dt * 2.8f).coerceAtLeast(0f)
+            } else if (Random.nextFloat() < 0.0035f) {
+                0.55f
+            } else 0f
+        } else 0f
 
         // 2. Decay barrel recoil, particles, shockwaves, floating texts, screen shake
         var tanks = state.tanks.map { t ->
@@ -562,7 +672,7 @@ class GameViewModel : ViewModel() {
                     screenShake,
                     when (impact.weapon) {
                         WeaponType.BABY_NUKE -> 18f
-                        WeaponType.HEAVY_MISSILE -> 9f
+                        WeaponType.HEAVY_MISSILE, WeaponType.BUNKER_BUSTER -> 9f
                         WeaponType.DIRT_BOMB -> 4f
                         else -> 5.5f
                     }
@@ -577,7 +687,6 @@ class GameViewModel : ViewModel() {
                     }
                     nextFloatingTexts.add(FloatingText(dmg.x, dmg.y, dmg.label, color))
 
-                    // Award cash & score to attacker (unless self-damage)
                     if (dmg.attackerId != -1 && dmg.attackerId != dmg.targetId) {
                         val hitCash = (dmg.hullDamage * 6f).roundToInt() + if (dmg.killed) 450 else 0
                         val hitScore = (dmg.hullDamage * 2f).roundToInt() + if (dmg.killed) 250 else 0
@@ -596,7 +705,6 @@ class GameViewModel : ViewModel() {
                         }
                     }
 
-                    // Spawn tank death fireball
                     if (dmg.killed) {
                         val (deathP, deathSw) = PhysicsEngine.createExplosionEffects(dmg.x, dmg.y + 16f, WeaponType.HEAVY_MISSILE)
                         nextParticles.addAll(deathP)
@@ -628,7 +736,6 @@ class GameViewModel : ViewModel() {
             }
 
             if (!dirtMoved && !fallRes.anyFalling && nextShockwaves.isEmpty()) {
-                // Check if round is over (<= 1 tank alive)
                 val aliveTanks = tanks.filter { it.alive }
                 if (aliveTanks.size <= 1) {
                     turnPhase = TurnPhase.ROUND_ENDING
@@ -640,6 +747,8 @@ class GameViewModel : ViewModel() {
                             shockwaves = nextShockwaves,
                             floatingTexts = nextFloatingTexts,
                             clouds = updatedClouds,
+                            weatherDrops = updatedDrops,
+                            lightningAlpha = nextLightning,
                             screenShake = screenShake,
                             terrainRevision = terrainRev,
                             turnPhase = turnPhase,
@@ -651,16 +760,15 @@ class GameViewModel : ViewModel() {
                         )
                     }
                     viewModelScope.launch {
-                        delay(1400L)
+                        delay(if (_uiState.value.isFastForward) 650L else 1400L)
                         finishRound()
                     }
                     return
                 } else {
-                    // Advance to next alive tank
                     val nextIdx = findNextAliveIndex(tanks, state.activeTankIndex)
                     val nextTank = tanks[nextIdx]
                     val nextWind = if (state.settings.windMode == WindMode.SHIFTING) {
-                        (state.wind + Random.nextFloat() * 44f - 22f).coerceIn(-90f, 90f)
+                        (state.wind + (Random.nextFloat() * 44f - 22f) * state.weather.windMultiplier).coerceIn(-95f, 95f)
                     } else state.wind
 
                     val nextPhase = if (nextTank.isHuman) TurnPhase.AIMING else TurnPhase.AI_THINKING
@@ -674,6 +782,8 @@ class GameViewModel : ViewModel() {
                             shockwaves = nextShockwaves,
                             floatingTexts = nextFloatingTexts,
                             clouds = updatedClouds,
+                            weatherDrops = updatedDrops,
+                            lightningAlpha = nextLightning,
                             screenShake = screenShake,
                             terrainRevision = terrainRev,
                             turnPhase = nextPhase,
@@ -696,6 +806,8 @@ class GameViewModel : ViewModel() {
                 shockwaves = nextShockwaves,
                 floatingTexts = nextFloatingTexts,
                 clouds = updatedClouds,
+                weatherDrops = updatedDrops,
+                lightningAlpha = nextLightning,
                 screenShake = screenShake,
                 terrainRevision = terrainRev,
                 turnPhase = turnPhase
@@ -706,7 +818,7 @@ class GameViewModel : ViewModel() {
     private fun scheduleAiTurn() {
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
-            delay(650L)
+            delay(if (_uiState.value.isFastForward) 260L else 620L)
             val state = _uiState.value
             val shooter = state.activeTank ?: return@launch
             if (state.screen != GameScreen.BATTLE || state.turnPhase != TurnPhase.AI_THINKING) return@launch
@@ -720,7 +832,6 @@ class GameViewModel : ViewModel() {
                 wallMode = state.settings.wallMode
             )
 
-            // Smoothly slew turret toward chosen angle so the player sees the AI aiming
             val startAngle = shooter.turretAngleDeg
             val steps = 12
             for (s in 1..steps) {
@@ -734,9 +845,9 @@ class GameViewModel : ViewModel() {
                         aiLastTargetId = decision.targetId
                     )
                 }
-                delay(28L)
+                delay(if (_uiState.value.isFastForward) 12L else 28L)
             }
-            delay(180L)
+            delay(if (_uiState.value.isFastForward) 70L else 180L)
             fireActiveWeapon()
         }
     }

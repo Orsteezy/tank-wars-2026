@@ -187,66 +187,69 @@ fun ShopScreen(
                 }
             }
 
-            // Defenses & Upgrades
+            // Defenses & Upgrades (Scrollable LazyColumn!)
             Surface(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 color = TacticalColors.SurfaceDark,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, TacticalColors.GlassBorder)
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(modifier = Modifier.padding(12.dp)) {
                     Text(
                         text = "DEFENSE & MOBILITY",
                         style = MaterialTheme.typography.labelLarge,
                         color = TacticalColors.AccentCyan
                     )
-                    DefenseItem.entries.forEach { item ->
-                        val canAfford = tank.cash >= item.price
-                        val accent = Color(item.accentColorHex)
-                        Surface(
-                            color = Color(0xFF1A2438),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, if (canAfford) accent.copy(alpha = 0.5f) else Color(0x2294A3B8))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(DefenseItem.entries.size) { idx ->
+                            val item = DefenseItem.entries[idx]
+                            val canAfford = tank.cash >= item.price
+                            val accent = Color(item.accentColorHex)
+                            Surface(
+                                color = Color(0xFF1A2438),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, if (canAfford) accent.copy(alpha = 0.5f) else Color(0x2294A3B8))
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.displayName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp,
-                                        color = accent
-                                    )
-                                    Text(
-                                        text = item.description,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        color = TacticalColors.TextMuted,
-                                        maxLines = 2
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Button(
-                                    onClick = { onBuyDefense(item) },
-                                    enabled = canAfford,
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(32.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "$${item.price}",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.displayName,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp,
+                                            color = accent
+                                        )
+                                        Text(
+                                            text = item.description,
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
+                                            color = TacticalColors.TextMuted
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Button(
+                                        onClick = { onBuyDefense(item) },
+                                        enabled = canAfford,
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Text(
+                                            text = "$${item.price}",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
