@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Tank barrel -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M56,47 L82,31 L85,36 L59,52 Z" />
+    <!-- Tank turret -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M39,46 C39,40 65,40 65,46 L67,54 L37,54 Z" />
+    <!-- Tank hull -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M26,54 L82,54 L76,65 L32,65 Z" />
+    <!-- Tank treads -->
+    <path
+        android:fillColor="#334155"
+        android:pathData="M28,63 L80,63 C83,63 83,71 80,71 L28,71 C25,71 25,63 28,63 Z" />
+    <!-- Muzzle spark -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M84,31 L91,26 L88,33 L94,35 L86,36 Z" />
+</vector>
